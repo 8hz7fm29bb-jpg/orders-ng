@@ -25,7 +25,20 @@
 .kitchenRecipeReadOnly>.recipePhotoPanel{max-width:360px;margin-bottom:20px}
 @media(max-width:1100px){.recipeSideColumn{position:static;max-width:none}}
 
-.recipePricingRow.recipePricingCarte{grid-template-columns:minmax(220px,1fr) 180px 190px 230px}.recipePricingCarte label:nth-child(2){grid-column:2}.recipePricingCarte label:nth-child(3){grid-column:3}.recipePricingCarte label:nth-child(4){grid-column:4}@media(max-width:1100px){.recipePricingRow.recipePricingCarte{grid-template-columns:repeat(2,minmax(0,1fr))}.recipePricingCarte label:nth-child(odd){grid-column:1}.recipePricingCarte label:nth-child(even){grid-column:2}}@media(max-width:760px){.recipePricingRow.recipePricingCarte{grid-template-columns:1fr}.recipePricingCarte label:nth-child(n){grid-column:1}}
+.recipePricingRow.recipePricingCarte {
+  grid-template-columns: minmax(130px, 1fr) 140px 118px 174px;
+}
+.recipePricingCarte label:first-child { width: min(100%, 178px); }
+.recipePricingCarte label:nth-child(2) { grid-column: 2; }
+.recipePricingCarte label:nth-child(3) { grid-column: 3; }
+.recipePricingCarte label:nth-child(4) { grid-column: 4; }
+.recipePricingCarte :is(input, select) { width: 100%; min-width: 0; }
+@media (max-width: 719px) {
+  .recipePricingRow.recipePricingCarte { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .recipePricingCarte label:first-child { width: 100%; }
+  .recipePricingCarte label:nth-child(odd) { grid-column: 1; }
+  .recipePricingCarte label:nth-child(even) { grid-column: 2; }
+}
 
 .recipesToolbarWithActions > .recipeSearch {
   flex: 1 1 auto;
@@ -44,3 +57,13 @@
 .recipesToolbarWithActions .secondary {
   white-space: nowrap;
 }
+
+.recipeNameRow {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+.recipeNameRow.recipeNameCarte { grid-template-columns: minmax(0, 1fr) 88px; }
+.recipeNameRow label, .recipeNameRow input { min-width: 0; width: 100%; }
+.recipeNameCarte label:last-child input { text-align: center; font-variant-numeric: tabular-nums; }

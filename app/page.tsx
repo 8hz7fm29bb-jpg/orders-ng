@@ -292,8 +292,11 @@ function RecipeModal({recipe,collection,recipes,ingredients,units,onClose,onSave
  }
  return <Modal title={recipe?recipe.name:isPreparation?'Nuova preparazione di base':'Nuova ricetta'} onClose={onClose} wide><form onSubmit={save} className="recipeEditor">
   <span className="eyebrow">{isPreparation?'PREPARAZIONI DI BASE':isCarte?'À LA CARTE':'BANCHETTI'}</span>
-  <div className="formGrid recipeBasics"><label className="span2">{isPreparation?'Nome preparazione':'Nome piatto'}<input required value={f.name} onChange={e=>setF({...f,name:e.target.value})}/></label>
-   {isCarte&&<label className="span2">Codice prodotto RCH<input type="number" min="1" max="2147483647" step="1" value={f.rchCode} onChange={e=>setF({...f,rchCode:e.target.value})}/></label>}
+  <div className="formGrid recipeBasics">
+   <div className={isCarte?'recipeNameRow recipeNameCarte':'recipeNameRow'}>
+    <label>{isPreparation?'Nome preparazione':'Nome piatto'}<input required value={f.name} onChange={e=>setF({...f,name:e.target.value})}/></label>
+    {isCarte&&<label>Codice RCH<input type="text" inputMode="numeric" pattern="0*[1-9][0-9]*" maxLength={4} title="Inserisci un codice da 1 a 9999" value={f.rchCode} onChange={e=>setF({...f,rchCode:e.target.value})}/></label>}
+   </div>
    {isPreparation?<><label>Categoria<select required value={f.category} onChange={e=>setF({...f,category:e.target.value})}><option value="">Seleziona categoria</option>{PREPARATION_CATEGORIES.map(c=><option key={c}>{c}</option>)}</select></label></>:<div className={isCarte?'recipePricingRow recipePricingCarte span2':'recipePricingRow span2'}>
     <label>Categoria<select required value={f.category} onChange={e=>setF({...f,category:e.target.value})}><option value="">Seleziona categoria</option>{RECIPE_CATEGORIES.map(c=><option key={c}>{c}</option>)}</select></label>
     <label>{isCarte?'Food cost effettivo %':'Food cost target %'}{isCarte?<input readOnly value={actualFoodCost===null?'—':actualFoodCost.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})}/>:<input type="number" min="1" max="100" step="0.1" value={f.target_food_cost_percent} onChange={e=>setF({...f,target_food_cost_percent:e.target.value})}/>}</label>
