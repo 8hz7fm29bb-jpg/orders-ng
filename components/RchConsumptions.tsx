@@ -1,4 +1,5 @@
 "use client";
+import { RchSales } from "./RchSales";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import {
@@ -301,6 +302,7 @@ export function RchConsumptions({
           {[
             ...(!readOnly ? [["import", "Importa file"]] : []),
             ["archive", "Archivio"],
+            ["sales", "Vendite à la carte"],
             ...(onAssociations ? [["associations", "Associazioni RCH → Orders"]] : []),
           ].map(([id, label]) => (
             <button
@@ -318,6 +320,7 @@ export function RchConsumptions({
         </div>
       </div>
       }
+      {tab === "sales" && <RchSales imports={imports} readOnly={readOnly} />}
       {message && tab !== "import" && (
         <div className={failed ? "errorBox" : "authInfoBox"} role={failed ? "alert" : "status"}>
           {message}
