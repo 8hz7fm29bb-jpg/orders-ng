@@ -93,7 +93,7 @@ export function parseDishes(rows: unknown[][]) {
       );
     if (result.some((d) => d.code === code))
       throw Error("Codice RCH duplicato nel file: " + code);
-    result.push(weighted ? {code,name,stock,weighted:true} : {code,name,stock});
+    result.push(weighted ? {code,name,stock,weighted:true,weightUnit:"kg"} : {code,name,stock});
   }
   if (!result.length) throw Error("Nessun piatto trovato.");
   return result.sort((a, b) => a.code - b.code);

@@ -5,7 +5,7 @@ import {
   readDishes,
   resolve,
   preview,
-  type Stock, type WeightUnit, soldKg,
+  type Stock, soldKg,
   type Recipe,
   type Link,
   type Snapshot,
@@ -208,9 +208,8 @@ export function DishStock({
       links.find((l) => l.code === row.code),
     ),
   );
-  const [weightUnit,setWeightUnit]=useState<WeightUnit|"">("");
   const { snapshot, errors, pending, incomplete } = preview(
-    rows.map(r=>r.weighted?{...r,weightUnit:weightUnit||undefined}:r),
+    rows,
     current,
     recipes,
   );
@@ -224,7 +223,7 @@ export function DishStock({
   );
   const positive = rows.some((d) => d.stock > 0);
   async function open(file: File) {
-    setRows([]);setWeightUnit("");
+    setRows([]);
     setName("");
     setVerified(false);
     setCheckedNames(false);
@@ -310,7 +309,7 @@ export function DishStock({
               : "Consumi per piatto"}
           </h3>
           <p>
-            Unità 4 · pezzi. Unità 0 · prodotti venduti a peso.
+            Unità 4 · pezzi. Unità 0 · peso in kg (−0,250 equivale a 250 g).
           </p>
           <label>
             File RCH
@@ -325,12 +324,6 @@ export function DishStock({
               }}
             />
           </label>
-          {sold.some(d=>d.weighted&&!d.excluded)&&<label>Unità delle quantità a peso nel file RCH
-            <select value={weightUnit} onChange={e=>setWeightUnit(e.target.value as WeightUnit|"")}>
-              <option value="">Seleziona unità</option>
-              <option value="kg">Chilogrammi (kg)</option><option value="hg">Etti (hg)</option><option value="g">Grammi (g)</option>
-            </select>
-          </label>}
           <div className="reportDates">
             <label>
               Consumo dal
@@ -451,7 +444,7 @@ export function DishStock({
                       </td>
                       {!onlyLinks && (
                         <td>
-                          {rows[i].stock} {rows[i].weighted ? weightUnit || "a peso" : "pz"}
+                          {rows[i].stock} {rows[i].weighted ? "kg" : "pz"}
                           {soldKg(snapshot.dishes[i])>0&&<small> · {amount({id:"",name:"",quantity:soldKg(snapshot.dishes[i]),unit:"kg"})}</small>}
                           {rows[i].stock > 0 ? " · Da verificare" : ""}
                         </td>

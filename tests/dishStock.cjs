@@ -130,7 +130,8 @@ for (const [stock,weightUnit] of [["−0,250","kg"],[-2.5,"hg"],[-250,"g"]]) {
  const recipe={...base("Entrecote",[line("Carne",200)]),standard_portions:1,recipe_collection:"a_la_carte",rch_product_code:450}
  const check=(r)=>preview([r],[resolve(r,[recipe])],[recipe])
  assert.equal(row.weighted,true)
- assert.equal(check(row).errors.size,1)
+ assert.equal(row.weightUnit,"kg")
+ if(stock==="−0,250") assert.equal(check(row).snapshot.totals[0].quantity,0.25)
  const result=check({...row,weightUnit})
  assert.equal(result.errors.size,0)
  assert.equal(result.snapshot.totals[0].quantity,0.25)
