@@ -3,6 +3,7 @@ export type RchRow = {
   name: string;
   unit_code: number;
   quantity: number;
+  product_codes?: number[];
 };
 export type RchMapping = {
   rch_id: number;
@@ -18,6 +19,7 @@ export type RchImport = {
   filename: string;
   period_from: string;
   period_to: string;
+  carte_covers?: number | null;
   rows: RchRow[];
   mappings: RchMapping[];
   file_hash: string;
@@ -87,7 +89,17 @@ export function parseStock(rows: unknown[][]): RchRow[] {
       throw new Error(
         `Quantità o dati discordanti per ID ${row.rch_id}: ${row.name}.`,
       );
-    result.set(row.rch_id, row);
+    if (col("prodotto") < 0) {
+      result.set(row.rch_id, row);
+      continue;
+    }
+    const raw = cells[col("prodotto")];
+    const code = String(raw ?? "").trim() ? num(raw) : 0;
+    if (!Number.isSafeInteger(code) || code < 0)
+      throw new Error(`Codice prodotto non valido per ${row.name}.`);
+    const product_codes = previous?.product_codes ?? [];
+    if (code && !product_codes.includes(code)) product_codes.push(code);
+    result.set(row.rch_id, { ...row, product_codes });
   }
   if (!result.size) throw new Error("Nessun ingrediente nel file.");
   return [...result.values()].sort((a, b) => a.rch_id - b.rch_id);
@@ -161,4 +173,10 @@ export function rchConsumption(report: RchImport) {
       unit: r.unit_code === 1 ? "kg" : r.unit_code === 3 ? "l" : "pz",
       quantity: -r.quantity / (r.unit_code === 4 ? 1 : 1000) }];
   });
+}
+
+export function parseCarteCovers(value: string) {
+  if (!/^\d+$/.test(value.trim()) || Number(value) > 2147483647)
+    throw new Error("Inserisci i coperti à la carte del periodo con un numero intero da 0 in su.");
+  return Number(value);
 }

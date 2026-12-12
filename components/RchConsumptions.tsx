@@ -1,4 +1,5 @@
 "use client";
+import { RchSales } from "./RchSales";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import {
@@ -9,6 +10,7 @@ import {
   validRchMapping,
   normalizeName,
   readRchFile,
+  parseCarteCovers,
   rchUnit,
   type RchRow,
   type RchMapping,
@@ -51,6 +53,9 @@ export function RchConsumptions({
     [imports, setImports] = useState<RchImport[]>([]),
     [rows, setRows] = useState<RchRow[]>([]),
     [filename, setFilename] = useState(""),
+    [covers, setCovers] = useState(""),
+    [editCovers, setEditCovers] = useState(""),
+    [editId, setEditId] = useState(""),
     [from, setFrom] = useState(""),
     [to, setTo] = useState(""),
     [busy, setBusy] = useState(false),
@@ -148,6 +153,7 @@ export function RchConsumptions({
     await run(async () => {
       if (!from || !to || from > to || !rows.length)
         throw new Error("Indica un periodo valido e carica il file.");
+      const carte_covers = parseCarteCovers(covers);
       if (unresolved.length) {
         setOnlyPending(true);
         throw new Error(`${unresolved.length} ingredienti da verificare: ${unresolved.slice(0, 5).map(r => r.name).join(", ")}. Completa le associazioni o escludili.`);
@@ -171,6 +177,7 @@ export function RchConsumptions({
         filename,
         period_from: from,
         period_to: to,
+        carte_covers,
         file_hash: hash,
         rows,
         mappings: rows.map((r) => byId.get(r.rch_id)!),
@@ -201,6 +208,9 @@ export function RchConsumptions({
       setRows([]);
       setFilename("");
       setReplace("");
+      setCovers("");
+      setEditId("");
+      setDetail(null);
       setTab("archive");
       setMessage("Resoconto salvato.");
     });
@@ -301,6 +311,7 @@ export function RchConsumptions({
           {[
             ...(!readOnly ? [["import", "Importa file"]] : []),
             ["archive", "Archivio"],
+            ["sales", "Vendite à la carte"],
             ...(onAssociations ? [["associations", "Associazioni RCH → Orders"]] : []),
           ].map(([id, label]) => (
             <button
@@ -318,6 +329,7 @@ export function RchConsumptions({
         </div>
       </div>
       }
+      {tab === "sales" && <RchSales imports={imports} readOnly={readOnly} />}
       {message && tab !== "import" && (
         <div className={failed ? "errorBox" : "authInfoBox"} role={failed ? "alert" : "status"}>
           {message}
@@ -363,6 +375,14 @@ export function RchConsumptions({
               />
             </label>
           </div>
+          <label>
+            Coperti à la carte
+            <input type="text" inputMode="numeric" pattern="[0-9]+" required
+              placeholder="Numero di coperti serviti nel periodo"
+              disabled={busy || readOnly} value={covers}
+              onChange={e => setCovers(e.target.value)} />
+            <small>Conta solo i coperti à la carte, esclusi i banchetti.</small>
+          </label>
           {filename && (
             <p>
               {filename} · {rows.length} ingredienti · {unresolved.length} da
@@ -464,6 +484,7 @@ export function RchConsumptions({
               <thead>
                 <tr>
                   <th>Periodo</th>
+                  <th>Coperti à la carte</th>
                   <th>File</th>
                   <th>Azioni</th>
                 </tr>
@@ -474,6 +495,35 @@ export function RchConsumptions({
                     <td>
                       {i.period_from.split("-").reverse().join("/")} —{" "}
                       {i.period_to.split("-").reverse().join("/")}
+                    </td>
+                    <td>
+                      {editId === i.id && !readOnly ? (
+                        <div className="rchActions">
+                          <input aria-label="Coperti à la carte" inputMode="numeric" required
+                            style={{width:110}} disabled={busy} value={editCovers}
+                            onChange={e=>setEditCovers(e.target.value)} />
+                          <button className="primary" disabled={busy} onClick={()=>run(async()=>{
+                            const carte_covers = parseCarteCovers(editCovers);
+                            const result = await supabase!.from("rch_imports")
+                              .update({carte_covers}).eq("id",i.id).select("id").single();
+                            if (result.error) throw new Error(result.error.message);
+                            setImports(old=>old.map(r=>r.id===i.id?{...r,carte_covers}:r));
+                            if(detail?.id===i.id) setDetail({...detail,carte_covers});
+                            if(replace===i.id) setCovers(String(carte_covers));
+                            setEditId("");
+                            setMessage("Coperti aggiornati.");
+                          })}>Salva</button>
+                          <button className="secondary" disabled={busy} onClick={()=>setEditId("")}>Annulla</button>
+                        </div>
+                      ) : (
+                        <div className="rchActions">
+                          {i.carte_covers?.toLocaleString("it-IT") ?? "—"}
+                          {!readOnly && <button className="secondary" disabled={busy} onClick={()=>{
+                            setEditId(i.id);
+                            setEditCovers(String(i.carte_covers ?? ""));
+                          }}>{i.carte_covers == null ? "Inserisci" : "Modifica"}</button>}
+                        </div>
+                      )}
                     </td>
                     <td>{i.filename}</td>
                     <td>
@@ -489,6 +539,7 @@ export function RchConsumptions({
                           disabled={busy || readOnly}
                           onClick={() => {
                             setReplace(i.id);
+                            setCovers(String(i.carte_covers ?? ""));
                             setFrom(i.period_from);
                             setTo(i.period_to);
                             setRows([]);
@@ -566,6 +617,7 @@ export function RchConsumptions({
           {detail && (
             <div className="responsiveTable">
               <h3>{detail.filename}</h3>
+              <p>Coperti à la carte · {detail.carte_covers?.toLocaleString("it-IT") ?? "Non inseriti"}</p>
               <table>
                 <thead>
                   <tr>
