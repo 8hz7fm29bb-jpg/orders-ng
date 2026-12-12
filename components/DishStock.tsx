@@ -247,10 +247,10 @@ export function DishStock({
     if (errors.size)
       throw Error("Verifica i piatti segnalati prima di salvare.");
     if (different.length && !checkedNames)
-      throw Error("Verifica i nomi dei piatti.");
+      throw Error("Spunta la conferma sotto «Stesso codice, nomi diversi» prima di salvare.");
     if (positive && !verified) throw Error("Verifica i saldi positivi.");
     const overlap = archive.find(
-      (a) => a.id !== replace?.id && a.period_from <= to && a.period_to >= from,
+      (a) => a.dish_snapshot && a.id !== replace?.id && a.period_from <= to && a.period_to >= from,
     );
     if (overlap)
       throw Error(
@@ -270,7 +270,7 @@ export function DishStock({
       filename,
       period_from: from,
       period_to: to,
-      carte_covers: parseCarteCovers(covers),
+      carte_covers: covers.trim() ? parseCarteCovers(covers) : null,
       file_hash: Array.from(new Uint8Array(hash), (b) =>
         b.toString(16).padStart(2, "0"),
       ).join(""),
@@ -346,7 +346,7 @@ export function DishStock({
           </div>
           <div className="rchCoverField">
             <label>
-              Coperti à la carte
+              Coperti à la carte (facoltativo)
               <input
                 inputMode="numeric"
                 value={covers}
@@ -485,16 +485,13 @@ export function DishStock({
           {error}
         </div>
       )}
+      {!onlyLinks && filename && from && to && archive.some(a=>!a.dish_snapshot && a.period_from<=to && a.period_to>=from) &&
+        <p className="authInfoBox">Periodo già presente negli ingredienti. Puoi salvare entrambi i resoconti e scegliere la fonte in Vendite.</p>}
       {!onlyLinks && filename && (
         <div className="formActions">
           <button
             className="primary"
-            disabled={
-              busy ||
-              (different.length > 0 && !checkedNames) ||
-              errors.size > 0 ||
-              (positive && !verified)
-            }
+            disabled={busy}
             onClick={() => void run(save)}
           >
             {replace ? "Sostituisci resoconto" : "Salva resoconto"}

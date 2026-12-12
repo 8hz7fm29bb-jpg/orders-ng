@@ -3,11 +3,11 @@ import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/lib/supabase";
 import type { RchImport } from "@/lib/rch";
 import {directSales} from "@/lib/dishStock";
-import { estimate, ranking, salesPerHundred, type Settings, type Dish } from "@/lib/rchSales";
+import { selectPeriods, estimate, ranking, salesPerHundred, type Settings, type Dish } from "@/lib/rchSales";
 
 const date = (s: string) => s.split("-").reverse().join("/");
 const period = (r: RchImport) =>
-  date(r.period_from) + " – " + date(r.period_to);
+  date(r.period_from) + " – " + date(r.period_to) + (r.dish_snapshot ? " · Piatti" : " · Ingredienti");
 const percent = (q: number, total: number) =>
   (total ? q / total : 0).toLocaleString("it-IT", {
     style: "percent",
@@ -19,6 +19,7 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
   const [error, setError] = useState("");
   const [from, setFrom] = useState(""),
     [to, setTo] = useState("");
+  const [preferDishes,setPreferDishes]=useState(true);
   const [skip, setSkip] = useState<string[]>([]);
   const [code, setCode] = useState(0);
   useEffect(() => {
@@ -60,11 +61,11 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
   for(const report of reports) for(const sale of report.sales.values()) if(!menu.some(d=>d.code===sale.code)) menu.push({code:sale.code,name:sale.name})
   const dish = menu.find((d) => d.code === code);
   const start = from || reports[0]?.report.period_from || "";
-  const end = to || reports.at(-1)?.report.period_to || "";
+  const end = to || reports.map(s=>s.report.period_to).sort().at(-1) || "";
   const available = reports.filter(
     ({ report: r }) => r.period_from >= start && r.period_to <= end,
   );
-  const selected = available.filter(({ report: r }) => !skip.includes(r.id));
+  const {selected,conflicts} = selectPeriods(available,skip,preferDishes);
   const missingCovers = selected.filter(s => s.report.carte_covers == null).length;
   const covers = selected.reduce((n,s) => n + (s.report.carte_covers ?? 0), 0);
   const totals = ranking(selected);
@@ -170,6 +171,16 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
           />
         </label>
       </div>
+      {conflicts.length>0&&<div className="authInfoBox">
+        <strong>Periodi sovrapposti</strong>
+        <p>Per evitare doppi conteggi, escludiamo per intero i resoconti sovrapposti dell’altra fonte, anche se coincidono solo alcuni giorni.</p>
+        <label>Fonte da usare in caso di sovrapposizione
+          <select value={preferDishes?"dishes":"ingredients"} onChange={e=>setPreferDishes(e.target.value==="dishes")}>
+            <option value="dishes">Piatti</option><option value="ingredients">Ingredienti</option>
+          </select>
+        </label>
+        <p>Esclusi dal totale · {conflicts.map(s=>period(s.report)).join(", ")}</p>
+      </div>}
       <details>
         <summary>
           Seleziona resoconti · {selected.length} di {available.length}
@@ -187,7 +198,7 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
                 )
               }
             />
-            {period(r)}
+            {period(r)} {conflicts.some(s=>s.report.id===r.id)?" · Escluso per sovrapposizione":""}
           </label>
         ))}
       </details>
@@ -232,7 +243,7 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
           )}
           {selected.some((s) => s.legacy) && (
             <p>
-              Per i resoconti senza codici prodotto usiamo le associazioni del
+              Per le righe senza codici prodotto usiamo le associazioni del
               19–25 ottobre 2026. Eventuali modifiche successive della cassa
               possono influire sulla stima.
             </p>

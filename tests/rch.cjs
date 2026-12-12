@@ -140,7 +140,16 @@ assert.equal(current.missing.length,1);
 assert.equal(old.legacy,true);
 assert.equal(ranking([current,old])[0].quantity,16);
 assert.equal(current.sales.get(8).quantity,8);
-assert.equal(estimate(stock.map(r=>({...r,product_codes:[]})),settings).sales.size,0);
+const emptyCodes=estimate(stock.map(r=>({...r,product_codes:[]})),settings);
+assert.equal(emptyCodes.sales.get(8).quantity,8);
+assert.equal(emptyCodes.legacy,true);
+assert.equal(estimate(stock.map(r=>({...r,name:"Altro",product_codes:[]})),settings).sales.size,0);
+assert.equal(estimate(stock.map(r=>({...r,product_codes:[77]})),settings).sales.size,0);
+const periods=[[1,8,false],[9,11,false],[7,12,true],[13,15,false]].map(([a,b,d],i)=>({report:{id:String(i),period_from:a,period_to:b,dish_snapshot:d?{}:null}}))
+const pick=(prefer,skip=[])=>salesModule.exports.selectPeriods(periods,skip,prefer).selected.map(x=>x.report.id).join()
+assert.equal(pick(true),"2,3")
+assert.equal(pick(false),"0,1,3")
+assert.equal(pick(true,["2"]),"0,1,3")
 assert.equal(estimate(stock.filter(r=>r.rch_id!==3),settings).sales.get(5).quantity,5);
 assert.equal(estimate(stock,{...settings,dishes:settings.dishes.slice(0,1)}).sales.has(8),false);
 console.log("PASS: product links, reference matching, guide doses, variants and period ranking.");

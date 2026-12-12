@@ -157,12 +157,12 @@ export function RchConsumptions({
     await run(async () => {
       if (!from || !to || from > to || !rows.length)
         throw new Error("Indica un periodo valido e carica il file.");
-      const carte_covers = parseCarteCovers(covers);
+      const carte_covers = covers.trim() ? parseCarteCovers(covers) : null;
       if (unresolved.length) {
         setOnlyPending(true);
         throw new Error(`${unresolved.length} ingredienti da verificare: ${unresolved.slice(0, 5).map(r => r.name).join(", ")}. Completa le associazioni o escludili.`);
       }
-      const overlap = imports.find(i => i.id !== replace && i.period_from <= to && i.period_to >= from);
+      const overlap = imports.find(i => !i.dish_snapshot && i.id !== replace && i.period_from <= to && i.period_to >= from);
       if (overlap) throw new Error(`Il periodo si sovrappone al resoconto ${overlap.filename} (${overlap.period_from.split("-").reverse().join("/")} – ${overlap.period_to.split("-").reverse().join("/")}). Apri Archivio e premi Sostituisci, oppure scegli un periodo diverso.`);
       const canonical = JSON.stringify(
         rows.map((r) => [r.rch_id, r.unit_code, r.quantity]),
@@ -390,13 +390,13 @@ export function RchConsumptions({
           <div className="rchCoverField">
             <label>
               <span>Coperti à la carte</span>
-              <input type="text" inputMode="numeric" pattern="[0-9]+" required
+              <input type="text" inputMode="numeric" pattern="[0-9]+"
                 aria-describedby="rch-cover-hint"
                 style={{ width: `calc(${Math.min(11, Math.max(5, covers.length + 1))}ch + 22px)` }}
                 disabled={busy || readOnly} value={covers}
                 onChange={e => setCovers(e.target.value)} />
             </label>
-            <small id="rch-cover-hint">Conta solo i coperti à la carte, esclusi i banchetti.</small>
+            <small id="rch-cover-hint">Facoltativo. Conta solo i coperti à la carte, esclusi i banchetti.</small>
           </div>
           {filename && (
             <p>

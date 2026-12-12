@@ -1,4 +1,4 @@
-import type { RchRow, RchMapping } from "./rch";
+import type { RchRow, RchMapping, RchImport } from "./rch";
 
 export type Dish = {
   rch_product_code: number | null;
@@ -41,15 +41,15 @@ export function estimate(rows: RchRow[], settings: Settings, mappings: Pick<RchM
   const missing: string[] = [];
   const items = rows.map((row) => {
     const ref = settings.links[row.rch_id];
-    // An explicit empty list means no product. Only legacy rows need inference.
+    // New ingredient exports may have lost some or all of their product codes.
     const codes =
-      row.product_codes ??
+      row.product_codes?.length ? row.product_codes :
       (ref && ref.unit === row.unit_code && norm(ref.name) === norm(row.name)
         ? ref.codes
         : []);
-    if (row.product_codes === undefined && !codes.length && row.quantity && ref)
+    if (!row.product_codes?.length && !codes.length && row.quantity && ref?.codes.length)
       missing.push(row.name + " · riferimento storico non compatibile");
-    return { ...row, codes };
+    return { ...row, codes, inferred: !row.product_codes?.length && codes.length > 0 };
   });
   const ids = new Map(items.map((item) => [item.rch_id, item]));
   const codes = new Set([
@@ -130,7 +130,7 @@ export function estimate(rows: RchRow[], settings: Settings, mappings: Pick<RchM
   return {
     sales,
     missing,
-    legacy: rows.some((r) => r.product_codes === undefined),
+    legacy: items.some((r) => r.inferred && r.quantity < 0),
   };
 }
 
@@ -156,4 +156,13 @@ export function salesPerHundred(quantity?: number, covers?: number | null) {
   return ((quantity * 100) / covers).toLocaleString("it-IT", {
     maximumFractionDigits: 1,
   }) + "/100";
+}
+
+// A period total cannot be split into daily sales. Keep whole reports only.
+export function selectPeriods<T extends {report: RchImport}>(available:T[],skip:string[],preferDishes:boolean){
+  const enabled=available.filter(({report})=>!skip.includes(report.id))
+  const preferred=enabled.filter(({report})=>Boolean(report.dish_snapshot)===preferDishes)
+  const conflicts=enabled.filter(({report:r})=>Boolean(r.dish_snapshot)!==preferDishes &&
+    preferred.some(({report:p})=>p.period_from<=r.period_to && r.period_from<=p.period_to))
+  return {selected:enabled.filter(item=>!conflicts.includes(item)),conflicts}
 }
