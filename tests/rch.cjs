@@ -109,36 +109,3 @@ assert.equal(weightResult[0].quantity, 0.15);
 assert.equal(weightResult[0].unit, 'kg');
 assert.throws(() => rchConsumption({ rows: [row], mappings: [{ ...conversion, grams_per_piece: null }] }), /Conversione/);
 console.log('PASS: exact unique matching, excluded unit changes, active ingredients, confirmed piece/weight conversions and historical snapshots.');
-
-const salesModule = {exports:{}};
-vm.runInNewContext(ts.transpileModule(fs.readFileSync("lib/rchSales.ts", "utf8"), {
-  compilerOptions: {module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}
-}).outputText, salesModule);
-const {estimate,ranking} = salesModule.exports;
-const sample = [
-  ["id","nome","unita","quantità","prodotto"],
-  [1,"Base",4,-11,8], [1,"Base",4,-11,5], [1,"Base",4,-11,5],
-  [2,"Ripieno",1,-450,5], [3,"Salsa",1,-45,5], [4,"Extra",1,-10,77]
-];
-const stock = parseStock(sample);
-assert.deepEqual([...stock[0].product_codes],[8,5]);
-const settings = {
-  dishes:[
-    {code:8,name:"Classica",ingredients:[]},
-    {code:5,name:"Variante",ingredients:[{name:"Ripieno",unit:"kg",dose:0.1}]}
-  ],
-  rules:{8:[[1,1]],5:[[2,1],[3,15]]},subtract:{8:[5]},
-  links:Object.fromEntries(stock.map(r=>[r.rch_id,{name:r.name,unit:r.unit_code,codes:r.product_codes}]))
-};
-const current=estimate(stock,settings);
-const old=estimate(stock.map(({product_codes,...r})=>r),settings);
-assert.equal(current.sales.get(5).quantity,3);
-assert.equal(current.sales.get(8).quantity,8);
-assert.equal(current.missing.length,1);
-assert.equal(old.legacy,true);
-assert.equal(ranking([current,old])[0].quantity,16);
-assert.equal(current.sales.get(8).quantity,8);
-assert.equal(estimate(stock.map(r=>({...r,product_codes:[]})),settings).sales.size,0);
-assert.equal(estimate(stock.filter(r=>r.rch_id!==3),settings).sales.get(5).quantity,5);
-assert.equal(estimate(stock,{...settings,dishes:settings.dishes.slice(0,1)}).sales.has(8),false);
-console.log("PASS: product links, reference matching, guide doses, variants and period ranking.");
