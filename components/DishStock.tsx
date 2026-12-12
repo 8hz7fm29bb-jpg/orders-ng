@@ -5,7 +5,7 @@ import {
   readDishes,
   resolve,
   preview,
-  type Stock,
+  type Stock, type WeightUnit, soldKg,
   type Recipe,
   type Link,
   type Snapshot,
@@ -45,7 +45,7 @@ export function Needs({
                 <td>
                   {d.code} · {d.name}
                 </td>
-                <td>{d.stock}</td>
+                <td>{d.stock} {d.weighted ? d.weightUnit || "a peso" : "pz"}</td>
                 <td>
                   {d.excluded ? "Escluso" : d.recipe}
                   <br />
@@ -208,8 +208,9 @@ export function DishStock({
       links.find((l) => l.code === row.code),
     ),
   );
+  const [weightUnit,setWeightUnit]=useState<WeightUnit|"">("");
   const { snapshot, errors, pending, incomplete } = preview(
-    rows,
+    rows.map(r=>r.weighted?{...r,weightUnit:weightUnit||undefined}:r),
     current,
     recipes,
   );
@@ -223,7 +224,7 @@ export function DishStock({
   );
   const positive = rows.some((d) => d.stock > 0);
   async function open(file: File) {
-    setRows([]);
+    setRows([]);setWeightUnit("");
     setName("");
     setVerified(false);
     setCheckedNames(false);
@@ -260,7 +261,7 @@ export function DishStock({
       );
     const canonical = JSON.stringify([
       "piatti",
-      rows.map((d) => [d.code, d.stock]),
+      rows.map((d) => d.weighted && d.stock!==0 ? [d.code,d.stock,"peso"] : [d.code, d.stock]),
     ]);
     const hash = await crypto.subtle.digest(
       "SHA-256",
@@ -309,8 +310,7 @@ export function DishStock({
               : "Consumi per piatto"}
           </h3>
           <p>
-            Carica lo stock dei piatti. Un saldo di −5 equivale a 5 porzioni
-            vendute.
+            Unità 4 · pezzi. Unità 0 · prodotti venduti a peso.
           </p>
           <label>
             File RCH
@@ -325,6 +325,12 @@ export function DishStock({
               }}
             />
           </label>
+          {sold.some(d=>d.weighted&&!d.excluded)&&<label>Unità delle quantità a peso nel file RCH
+            <select value={weightUnit} onChange={e=>setWeightUnit(e.target.value as WeightUnit|"")}>
+              <option value="">Seleziona unità</option>
+              <option value="kg">Chilogrammi (kg)</option><option value="hg">Etti (hg)</option><option value="g">Grammi (g)</option>
+            </select>
+          </label>}
           <div className="reportDates">
             <label>
               Consumo dal
@@ -363,7 +369,8 @@ export function DishStock({
             <>
               <p>
                 {filename} · {sold.length} piatti venduti su {rows.length} ·{" "}
-                {sold.reduce((a, d) => a - d.stock, 0)} porzioni
+                {sold.filter(d=>!d.weighted).reduce((a,d)=>a-d.stock,0)} porzioni
+                {sold.some(d=>d.weighted)&&<> · {sold.filter(d=>d.weighted).length} prodotti a peso</>}
               </p>
               <p>
                 {sold.filter((d) => d.recipeId && !d.excluded).length} associati
@@ -444,11 +451,22 @@ export function DishStock({
                       </td>
                       {!onlyLinks && (
                         <td>
-                          {rows[i].stock}
+                          {rows[i].stock} {rows[i].weighted ? weightUnit || "a peso" : "pz"}
+                          {soldKg(snapshot.dishes[i])>0&&<small> · {amount({id:"",name:"",quantity:soldKg(snapshot.dishes[i]),unit:"kg"})}</small>}
                           {rows[i].stock > 0 ? " · Da verificare" : ""}
                         </td>
                       )}
                       <td>
+                        {!onlyLinks && rows[i].weighted && snapshot.dishes[i].portion.filter(n=>n.unit==="kg").length>1 &&
+                          <label>Ingrediente venduto a peso
+                            <select value={rows[i].referenceId||""} onChange={e=>{
+                              const referenceId=e.target.value;
+                              setRows(old=>old.map(r=>r.code===l.code?{...r,referenceId}:r))
+                            }}>
+                              <option value="">Seleziona ingrediente</option>
+                              {snapshot.dishes[i].portion.filter(n=>n.unit==="kg").map(n=><option key={n.id} value={n.id}>{n.name} · {amount(n)}</option>)}
+                            </select>
+                          </label>}
                         <Picker
                           link={l}
                           menu={menu}
@@ -461,6 +479,7 @@ export function DishStock({
                                 .select()
                                 .single();
                               if (r.error) throw Error(r.error.message);
+                              setRows(old=>old.map(r=>r.code===l.code?{...r,referenceId:undefined}:r));
                               setCheckedNames(false);
                               setLinks((old) =>
                                 old.map((x) => (x.code === l.code ? patch : x)),

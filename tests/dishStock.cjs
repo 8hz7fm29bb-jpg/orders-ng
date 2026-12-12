@@ -32,8 +32,8 @@ assert.deepEqual(
   [{ name: "Piatto", code: 8, stock: -8 }],
 );
 assert.throws(
-  () => parseDishes([...sample, [103, "Peso", 0, -1, 0, 18]]),
-  /pezzi/,
+  () => parseDishes([...sample, [103, "Peso", 1, -1, 0, 18]]),
+  /unità/,
 );
 assert.throws(() =>
   parseDishes([...sample, [104, "Senza codice", 4, -1, 0, 0]]),
@@ -124,3 +124,21 @@ readDishes(
     console.error(e);
     process.exitCode = 1;
   });
+
+for (const [stock,weightUnit] of [["−0,250","kg"],[-2.5,"hg"],[-250,"g"]]) {
+ const [row]=parseDishes([header,[557,"Entrecote",0,stock,0,450]])
+ const recipe={...base("Entrecote",[line("Carne",200)]),standard_portions:1,recipe_collection:"a_la_carte",rch_product_code:450}
+ const check=(r)=>preview([r],[resolve(r,[recipe])],[recipe])
+ assert.equal(row.weighted,true)
+ assert.equal(check(row).errors.size,1)
+ const result=check({...row,weightUnit})
+ assert.equal(result.errors.size,0)
+ assert.equal(result.snapshot.totals[0].quantity,0.25)
+ assert.equal(directSales(result.snapshot).sales.size,0)
+ recipe.recipe_ingredients.push(line("Olio",10))
+ assert.equal(check({...row,weightUnit}).errors.size,1)
+ assert.equal(check({...row,weightUnit,referenceId:"Carne"}).snapshot.totals[1].quantity,0.0125)
+}
+assert.throws(()=>parseDishes([header,[1,"Test",null,-1,0,1]]))
+assert.throws(()=>parseDishes([header,[1,"Test",4,-1.5,0,1]]))
+console.log("PASS: prodotti a peso, decimali, dosi e separazione dalle porzioni")

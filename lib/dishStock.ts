@@ -9,7 +9,12 @@ export type Recipe = ComposedRecipe & {
   rch_product_code?: number | null;
   yield_grams?: number | null;
 };
-export type Stock = { code: number; name: string; stock: number };
+export type WeightUnit = "kg" | "hg" | "g";
+export type Stock = { code: number; name: string; stock: number; weighted?: boolean; weightUnit?: WeightUnit; referenceId?: string };
+export function soldKg(row: Stock) {
+  if (!row.weighted || !row.weightUnit || row.stock >= 0) return 0;
+  return -row.stock / ({kg:1,hg:10,g:1000}[row.weightUnit]);
+}
 export type Link = {
   code: number;
   name: string;
@@ -57,6 +62,8 @@ export function parseDishes(rows: unknown[][]) {
     const [c, name, s] = cols.map((k) => String(row[k] ?? "").trim());
     const code = Number(c),
       stock = Number(s.replace("−", "-").replace(",", "."));
+    const unitValue = String(row[unit] ?? "").trim();
+    const weighted = unitValue === "0";
     if (native) {
       const id = String(row[headers.indexOf("id")] ?? "").trim();
       if (!/^\d+$/.test(id) || ids.has(id))
@@ -67,26 +74,26 @@ export function parseDishes(rows: unknown[][]) {
         );
       ids.add(id);
       if (s && stock === 0 && (!c || code === 0)) continue;
-      if (stock !== 0 && (unit < 0 || Number(row[unit]) !== 4))
+    }
+    if ((native || unit >= 0) && stock !== 0 && !weighted && unitValue !== "4")
         throw Error(
           name +
-            " · quantità non espressa in pezzi. Verifica l’unità prima di importare come piatti.",
+            " · unità non riconosciuta. Usa 0 per il peso o 4 per i pezzi.",
         );
-    }
     if (
       !/^\d+$/.test(c) ||
       !Number.isSafeInteger(code) ||
       code <= 0 ||
       !name ||
       !s ||
-      !Number.isSafeInteger(stock)
+      (weighted ? !Number.isFinite(stock) : !Number.isSafeInteger(stock))
     )
       throw Error(
-        "Verifica codice, nome e stock intero alla riga " + (h + i + 2),
+        "Verifica codice, nome e quantità alla riga " + (h + i + 2),
       );
     if (result.some((d) => d.code === code))
       throw Error("Codice RCH duplicato nel file: " + code);
-    result.push({ code, name, stock });
+    result.push(weighted ? {code,name,stock,weighted:true} : {code,name,stock});
   }
   if (!result.length) throw Error("Nessun piatto trovato.");
   return result.sort((a, b) => a.code - b.code);
@@ -214,8 +221,17 @@ export function preview(rows: Stock[], links: Link[], recipes: Recipe[]) {
       } else
         try {
           ingredients = portion(recipe, catalog);
+          let factor = -row.stock;
+          if (row.weighted) {
+            const masses = ingredients.filter(n=>n.unit==="kg");
+            const reference = masses.length===1 ? masses[0] : masses.find(n=>n.id===row.referenceId);
+            if (!masses.length) throw Error("La ricetta non contiene ingredienti a peso.");
+            if (!reference) throw Error("Seleziona l’ingrediente venduto a peso.");
+            if (!row.weightUnit) throw Error("Indica l’unità del peso RCH.");
+            factor = soldKg(row) / reference.quantity;
+          }
           const next = new Map(totals);
-          ingredients.forEach((n) => add(next, n, -row.stock));
+          ingredients.forEach((n) => add(next, n, factor));
           next.forEach((v, k) => totals.set(k, v));
         } catch (e) {
           incomplete++;
@@ -245,7 +261,7 @@ export function preview(rows: Stock[], links: Link[], recipes: Recipe[]) {
 export function directSales(snapshot: Snapshot) {
   const sales = new Map<number, Sale>();
   for (const d of snapshot.dishes)
-    if (d.stock < 0 && !d.excluded)
+    if (d.stock < 0 && !d.excluded && !d.weighted)
       sales.set(d.code, {
         code: d.code,
         name: d.recipe,

@@ -2,7 +2,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/lib/supabase";
 import type { RchImport } from "@/lib/rch";
-import {directSales} from "@/lib/dishStock";
+import {directSales,soldKg} from "@/lib/dishStock";
 import { selectPeriods, estimate, ranking, salesPerHundred, type Settings, type Dish } from "@/lib/rchSales";
 
 const date = (s: string) => s.split("-").reverse().join("/");
@@ -84,6 +84,9 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
     report,
     row: sales.get(code),
   }));
+  const weights=selected.flatMap(({report})=>(report.dish_snapshot?.dishes??[])
+    .filter(d=>soldKg(d)>0&&!d.excluded&&(!code||d.code===code))
+    .map(d=>({code:d.code,name:d.recipe,period:period(report),kg:soldKg(d)})))
   const issues = selected.filter((s) => s.missing.length);
   async function download() {
     try {
@@ -112,6 +115,9 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
       sheet["!merges"] = ["A1:D1", "A3:D3"].map((s) => X.utils.decode_range(s));
       const book = X.utils.book_new();
       X.utils.book_append_sheet(book, sheet, "Vendite per piatto");
+      if(weights.length) X.utils.book_append_sheet(book,X.utils.aoa_to_sheet([
+        ["Codice RCH","Piatto","Periodo","Peso (kg)"],...weights.map(w=>[w.code,w.name,w.period,w.kg])
+      ]),"Vendite a peso")
       X.writeFile(book, "Officina22_Vendite.xlsx");
       setError("");
     } catch {
@@ -133,7 +139,7 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
         </button>
         <button
           className="primary"
-          disabled={!selected.length || (!dish && !totals.length)}
+          disabled={!selected.length || (!dish && !totals.length && !weights.length)}
           onClick={download}
         >
           Esporta Excel
@@ -238,6 +244,10 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
             <dd>{missingCovers ? "—" : covers.toLocaleString("it-IT")}</dd>
           </dl>
           <p>Porzioni da stock per i file piatti, stimate per i file ingredienti.</p>
+          {weights.length>0&&<div className="responsiveTable"><h3>Vendite a peso</h3>
+            <table><thead><tr><th>Piatto</th><th>Periodo</th><th>Peso</th></tr></thead>
+            <tbody>{weights.map(w=><tr key={w.period+w.code}><td>{w.name}</td><td>{w.period}</td><td>{w.kg.toLocaleString("it-IT",{maximumFractionDigits:6})} kg</td></tr>)}</tbody></table>
+          </div>}
           {missingCovers > 0 && (
             <p>Totale coperti non disponibile. Resoconti da completare in Archivio: {missingCovers}</p>
           )}
