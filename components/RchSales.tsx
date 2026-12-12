@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/lib/supabase";
 import type { RchImport } from "@/lib/rch";
+import {directSales} from "@/lib/dishStock";
 import { estimate, ranking, salesPerHundred, type Settings, type Dish } from "@/lib/rchSales";
 
 const date = (s: string) => s.split("-").reverse().join("/");
@@ -46,7 +47,7 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
             .sort((a, b) => a.period_from.localeCompare(b.period_from))
             .map((report) => ({
               report,
-              ...estimate(report.rows, config, report.mappings),
+              ...(report.dish_snapshot ? directSales(report.dish_snapshot) : estimate(report.rows, config, report.mappings)),
             }))
         : [],
     [imports, config],
@@ -56,6 +57,7 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
     .map(d => ({name:d.name, code:d.rch_product_code ?? 0}))
     .filter((d) => d.code)
     .sort((a, b) => a.name.localeCompare(b.name, "it"));
+  for(const report of reports) for(const sale of report.sales.values()) if(!menu.some(d=>d.code===sale.code)) menu.push({code:sale.code,name:sale.name})
   const dish = menu.find((d) => d.code === code);
   const start = from || reports[0]?.report.period_from || "";
   const end = to || reports.at(-1)?.report.period_to || "";
@@ -95,7 +97,7 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
         : totals.map((t) => [String(t.code), t.name, t.quantity, t.note]);
       const sheet = X.utils.aoa_to_sheet([
         ["Officina22 · " + (dish?.name ?? "Vendite per piatto")],
-        [null, "Totale porzioni stimate", total],
+        [null, "Totale porzioni", total],
         [selected.map((s) => period(s.report)).join(" · ")],
         [
           "Codice RCH",
@@ -219,11 +221,12 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
       ) : (
         <>
           <dl className="salesSummary">
-            <dt>Porzioni stimate</dt>
+            <dt>Porzioni</dt>
             <dd>{total.toLocaleString("it-IT")}</dd>
             <dt>Coperti à la carte</dt>
             <dd>{missingCovers ? "—" : covers.toLocaleString("it-IT")}</dd>
           </dl>
+          <p>Porzioni da stock per i file piatti, stimate per i file ingredienti.</p>
           {missingCovers > 0 && (
             <p>Totale coperti non disponibile. Resoconti da completare in Archivio: {missingCovers}</p>
           )}
@@ -253,7 +256,7 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
                   <th>{dish ? "Periodo" : "Piatto"}</th>
                   <th>Porzioni</th>
                   {!dish && <th>Quota</th>}
-                  <th className="salesRatio" title="Porzioni stimate ogni 100 coperti à la carte">Vendite/coperti</th>
+                  <th className="salesRatio" title="Porzioni ogni 100 coperti à la carte">Vendite/coperti</th>
                   {dish && <th>Nota sul calcolo</th>}
                 </tr>
               </thead>

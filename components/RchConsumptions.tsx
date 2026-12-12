@@ -1,4 +1,5 @@
 "use client";
+import {DishStock, Needs} from "./DishStock";
 import { Trash2 } from "lucide-react";
 import { RchSales } from "./RchSales";
 import { useEffect, useState } from "react";
@@ -33,6 +34,7 @@ export async function loadRchImports() {
   return r.data as RchImport[];
 }
 export function RchConsumptions({
+  recipes,
   ingredients,
   units,
   onCreated,
@@ -41,6 +43,7 @@ export function RchConsumptions({
   readOnly = false,
   mappingReadOnly = false,
 }: {
+  recipes: import("@/lib/dishStock").Recipe[];
   ingredients: Ingredient[];
   units: Unit[];
   onCreated: () => Promise<void>;
@@ -49,7 +52,7 @@ export function RchConsumptions({
   associationsOnly?: boolean;
   onAssociations?: () => void;
 }) {
-  const [tab, setTab] = useState(associationsOnly ? "associations" : readOnly ? "archive" : "import"),
+  const [tab, setTab] = useState(associationsOnly ? "dishLinks" : readOnly ? "archive" : "dishes"),
     [mappings, setMappings] = useState<RchMapping[]>([]),
     [imports, setImports] = useState<RchImport[]>([]),
     [rows, setRows] = useState<RchRow[]>([]),
@@ -175,6 +178,7 @@ export function RchConsumptions({
         .map((b) => b.toString(16).padStart(2, "0"))
         .join("");
       const payload = {
+        dish_snapshot:null,
         filename,
         period_from: from,
         period_to: to,
@@ -310,7 +314,7 @@ export function RchConsumptions({
       {!associationsOnly && <div className="toolbar">
         <div className="categoryTabs">
           {[
-            ...(!readOnly ? [["import", "Importa file"]] : []),
+            ...(!readOnly ? [["dishes","Importa consumi piatti"],["import", "Importa consumi ingredienti"]] : []),
             ["archive", "Archivio"],
             ["sales", "Vendite à la carte"],
             ...(onAssociations ? [["associations", "Associazioni RCH → Orders"]] : []),
@@ -320,6 +324,7 @@ export function RchConsumptions({
               className={`categoryTab ${tab === id ? "active" : ""}`}
               onClick={() => {
                 if (id === "associations" && onAssociations) { onAssociations(); return; }
+                if(id!==tab) setReplace("");
                 setTab(id);
                 setDetail(null);
               }}
@@ -330,6 +335,12 @@ export function RchConsumptions({
         </div>
       </div>
       }
+      {associationsOnly && <div className="toolbar"><div className="categoryTabs">
+        {[["dishLinks","Associazioni piatti"],["associations","Associazioni ingredienti"]].map(([id,label])=><button key={id} className={tab===id?"categoryTab active":"categoryTab"} onClick={()=>setTab(id)}>{label}</button>)}
+      </div></div>}
+      {(tab==="dishes"||tab==="dishLinks")&&<DishStock key={replace||tab} recipes={recipes} archive={imports} onlyLinks={associationsOnly} locked={readOnly||mappingReadOnly} replace={imports.find(i=>i.id===replace)} cancel={()=>{setReplace("");setTab("archive")}} onSaved={r=>{
+        setImports(old=>[r,...old.filter(i=>i.id!==r.id)]);setReplace("");setDetail(null);setTab("archive");setFailed(false);setMessage("Resoconto salvato.")
+      }}/>}
       {tab === "sales" && <RchSales imports={imports} />}
       {message && tab !== "import" && (
         <div className={failed ? "errorBox" : "authInfoBox"} role={failed ? "alert" : "status"}>
@@ -529,7 +540,7 @@ export function RchConsumptions({
                         </div>
                       )}
                     </td>
-                    <td>{i.filename}</td>
+                    <td>{i.filename} · {i.dish_snapshot?"Piatti":"Ingredienti"}</td>
                     <td>
                       <div className="rchActions">
                         <button
@@ -548,14 +559,14 @@ export function RchConsumptions({
                             setTo(i.period_to);
                             setRows([]);
                             setFilename("");
-                            setTab("import");
+                            setTab(i.dish_snapshot?"dishes":"import");
                           }}
                         >
                           Sostituisci
                         </button>
                         <button
                           className="secondary rchArchiveButton"
-                          disabled={busy || readOnly}
+                          disabled={busy || readOnly || !!i.dish_snapshot}
                           onClick={() =>
                             run(async () => {
                               if (i.rows.some((r) => !valid(r)))
@@ -624,7 +635,7 @@ export function RchConsumptions({
             <div className="responsiveTable">
               <h3>{detail.filename}</h3>
               <p>Coperti à la carte · {detail.carte_covers?.toLocaleString("it-IT") ?? "Non inseriti"}</p>
-              <table>
+              {detail.dish_snapshot ? <Needs snapshot={detail.dish_snapshot} archive/> : <table>
                 <thead>
                   <tr>
                     <th>Ingrediente RCH</th>
@@ -655,7 +666,7 @@ export function RchConsumptions({
                     );
                   })}
                 </tbody>
-              </table>
+              </table>}
             </div>
           )}
         </section>

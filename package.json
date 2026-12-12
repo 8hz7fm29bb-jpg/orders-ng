@@ -6,7 +6,7 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test:rch": "node tests/rch.cjs"
+    "test:rch": "node tests/rch.cjs && node tests/dishStock.cjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.49.1",

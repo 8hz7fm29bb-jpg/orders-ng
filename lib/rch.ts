@@ -15,6 +15,7 @@ export type RchMapping = {
   target_unit?: string | null;
 };
 export type RchImport = {
+  dish_snapshot?: import("./dishStock").Snapshot | null;
   id: string;
   filename: string;
   period_from: string;
@@ -157,6 +158,7 @@ export function validRchMapping(row: RchRow, mapping: RchMapping | undefined,
     mappingCompatible(mapping, ingredient.unit?.code));
 }
 export function rchConsumption(report: RchImport) {
+  if (report.dish_snapshot) return report.dish_snapshot.totals;
   const mapping = new Map(report.mappings.map((m) => [m.rch_id, m]));
   return report.rows.flatMap((r) => {
     const m = mapping.get(r.rch_id);
