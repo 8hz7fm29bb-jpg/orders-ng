@@ -149,3 +149,11 @@ for (const value of ["", " ", "-1", "3.5", "1,5", "1e2", "2147483648"])
 assert.equal(parseCarteCovers("0"),0);
 assert.equal(parseCarteCovers(" 125 "),125);
 console.log("PASS: missing, zero, invalid and valid à la carte covers.");
+
+const {salesPerHundred} = salesModule.exports;
+assert.equal(salesPerHundred(3, 100), "3/100");
+assert.equal(salesPerHundred(213, 477), "44,7/100");
+assert.equal(salesPerHundred(0, 100), "0/100");
+assert.equal(salesPerHundred(1, 0), "—");
+assert.equal(salesPerHundred(1, null), "—");
+assert.equal(salesPerHundred(undefined, 20), "—");

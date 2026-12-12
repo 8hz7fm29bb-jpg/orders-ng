@@ -160,3 +160,10 @@ export function ranking(reports: { sales: Map<number, Sale> }[]) {
     (a, b) => b.quantity - a.quantity || a.code - b.code,
   );
 }
+
+export function salesPerHundred(quantity?: number, covers?: number | null) {
+  if (quantity == null || !covers || covers < 0) return "—";
+  return ((quantity * 100) / covers).toLocaleString("it-IT", {
+    maximumFractionDigits: 1,
+  }) + "/100";
+}

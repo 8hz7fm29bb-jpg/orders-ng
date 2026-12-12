@@ -2,7 +2,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { supabase } from "@/lib/supabase";
 import type { RchImport } from "@/lib/rch";
-import { estimate, ranking, type Settings, type Dish } from "@/lib/rchSales";
+import { estimate, ranking, salesPerHundred, type Settings, type Dish } from "@/lib/rchSales";
 
 const date = (s: string) => s.split("-").reverse().join("/");
 const period = (r: RchImport) =>
@@ -206,16 +206,21 @@ export function RchSales({
       <p>
         Si sommano solo i resoconti interamente compresi nelle date selezionate.
       </p>
-      <label>
-        Prodotto
-        <select value={code} onChange={(e) => setCode(Number(e.target.value))}>
-          <option value={0}>Tutti i piatti · Classifica</option>
-          {menu.map((d) => (
-            <option key={d.code} value={d.code}>
-              {d.name} · {d.code}
-            </option>
-          ))}
-        </select>
+      <label className="salesProduct">
+        <span>Prodotto</span>
+        <span className="salesChoice">
+          <span aria-hidden="true">
+            {dish ? `${dish.name} · ${dish.code}` : "Tutti i piatti · Classifica"}
+          </span>
+          <select value={code} onChange={(e) => setCode(Number(e.target.value))}>
+            <option value={0}>Tutti i piatti · Classifica</option>
+            {menu.map((d) => (
+              <option key={d.code} value={d.code}>
+                {d.name} · {d.code}
+              </option>
+            ))}
+          </select>
+        </span>
       </label>
       {!selected.length ? (
         <p>
@@ -227,13 +232,15 @@ export function RchSales({
         </p>
       ) : (
         <>
-          <h3>
-            {total.toLocaleString("it-IT")} porzioni stimate
-            {dish ? " · " + dish.name : ""}
-          </h3>
-          <p>Coperti à la carte · {missingCovers
-            ? "Totale non disponibile. Resoconti da completare in Archivio: " + missingCovers
-            : covers.toLocaleString("it-IT")}</p>
+          <dl className="salesSummary">
+            <dt>Porzioni stimate</dt>
+            <dd>{total.toLocaleString("it-IT")}</dd>
+            <dt>Coperti à la carte</dt>
+            <dd>{missingCovers ? "—" : covers.toLocaleString("it-IT")}</dd>
+          </dl>
+          {missingCovers > 0 && (
+            <p>Totale coperti non disponibile. Resoconti da completare in Archivio: {missingCovers}</p>
+          )}
           {selected.some((s) => s.legacy) && (
             <p>
               Per i resoconti senza codici prodotto usiamo le associazioni del
@@ -253,14 +260,15 @@ export function RchSales({
             </div>
           )}
           <div className="responsiveTable">
-            <table>
+            <table className={dish ? "salesDetail" : "salesRanking"}>
               <thead>
                 <tr>
                   <th>Codice RCH</th>
                   <th>{dish ? "Periodo" : "Piatto"}</th>
                   <th>Porzioni</th>
                   {!dish && <th>Quota</th>}
-                  <th>Nota sul calcolo</th>
+                  <th className="salesRatio" title="Porzioni stimate ogni 100 coperti à la carte">Vendite/coperti</th>
+                  {dish && <th>Nota sul calcolo</th>}
                 </tr>
               </thead>
               <tbody>
@@ -270,6 +278,7 @@ export function RchSales({
                         <td>{code}</td>
                         <td>{period(report)}</td>
                         <td>{row?.quantity ?? "—"}</td>
+                        <td className="salesRatio">{salesPerHundred(row?.quantity, report.carte_covers)}</td>
                         <td>{row?.note ?? "Stima non disponibile"}</td>
                       </tr>
                     ))
@@ -286,7 +295,7 @@ export function RchSales({
                         </td>
                         <td>{t.quantity}</td>
                         <td>{percent(t.quantity, total)}</td>
-                        <td>{t.note}</td>
+                        <td className="salesRatio">{salesPerHundred(t.quantity, missingCovers ? null : covers)}</td>
                       </tr>
                     ))}
               </tbody>

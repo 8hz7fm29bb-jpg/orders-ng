@@ -375,14 +375,17 @@ export function RchConsumptions({
               />
             </label>
           </div>
-          <label>
-            Coperti à la carte
-            <input type="text" inputMode="numeric" pattern="[0-9]+" required
-              placeholder="Numero di coperti serviti nel periodo"
-              disabled={busy || readOnly} value={covers}
-              onChange={e => setCovers(e.target.value)} />
-            <small>Conta solo i coperti à la carte, esclusi i banchetti.</small>
-          </label>
+          <div className="rchCoverField">
+            <label>
+              <span>Coperti à la carte</span>
+              <input type="text" inputMode="numeric" pattern="[0-9]+" required
+                aria-describedby="rch-cover-hint"
+                style={{ width: `calc(${Math.min(11, Math.max(5, covers.length + 1))}ch + 22px)` }}
+                disabled={busy || readOnly} value={covers}
+                onChange={e => setCovers(e.target.value)} />
+            </label>
+            <small id="rch-cover-hint">Conta solo i coperti à la carte, esclusi i banchetti.</small>
+          </div>
           {filename && (
             <p>
               {filename} · {rows.length} ingredienti · {unresolved.length} da
@@ -516,9 +519,9 @@ export function RchConsumptions({
                           <button className="secondary" disabled={busy} onClick={()=>setEditId("")}>Annulla</button>
                         </div>
                       ) : (
-                        <div className="rchActions">
-                          {i.carte_covers?.toLocaleString("it-IT") ?? "—"}
-                          {!readOnly && <button className="secondary" disabled={busy} onClick={()=>{
+                        <div className="rchCoverActions">
+                          <span>{i.carte_covers?.toLocaleString("it-IT") ?? "—"}</span>
+                          {!readOnly && <button className="secondary rchCoverEdit" disabled={busy} onClick={()=>{
                             setEditId(i.id);
                             setEditCovers(String(i.carte_covers ?? ""));
                           }}>{i.carte_covers == null ? "Inserisci" : "Modifica"}</button>}
