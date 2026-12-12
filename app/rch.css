@@ -185,13 +185,26 @@
   font-variant-numeric: tabular-nums;
 }
 .rchCoverActions span { min-width: 3ch; text-align: right; }
-.rchCoverActions .secondary.rchCoverEdit {
+.rchTablePanel .secondary.rchArchiveButton {
   background: #fff;
   border: 2px solid var(--accent, #ffd400);
   color: #000;
   padding: 9px 13px;
 }
-.rchCoverActions .secondary.rchCoverEdit:hover { background: #fffbea; }
+.rchTablePanel .secondary.rchArchiveButton:hover { background: #fffbea; }
+.rchTablePanel .rchArchiveButton.rchArchiveDelete {
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  background: #dc2626;
+  border-color: #dc2626;
+  color: #fff;
+}
+.rchTablePanel .rchArchiveButton.rchArchiveDelete:hover {
+  background: #b91c1c;
+  border-color: #b91c1c;
+}
 
 .salesRch .salesRanking :is(th, td),
 .salesRch .salesDetail :is(th, td):is(:first-child, :nth-child(3)) {

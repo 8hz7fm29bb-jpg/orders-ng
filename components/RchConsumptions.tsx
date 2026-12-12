@@ -1,4 +1,5 @@
 "use client";
+import { Trash2 } from "lucide-react";
 import { RchSales } from "./RchSales";
 import { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabase";
@@ -521,7 +522,7 @@ export function RchConsumptions({
                       ) : (
                         <div className="rchCoverActions">
                           <span>{i.carte_covers?.toLocaleString("it-IT") ?? "—"}</span>
-                          {!readOnly && <button className="secondary rchCoverEdit" disabled={busy} onClick={()=>{
+                          {!readOnly && <button className="secondary rchArchiveButton" disabled={busy} onClick={()=>{
                             setEditId(i.id);
                             setEditCovers(String(i.carte_covers ?? ""));
                           }}>{i.carte_covers == null ? "Inserisci" : "Modifica"}</button>}
@@ -532,13 +533,13 @@ export function RchConsumptions({
                     <td>
                       <div className="rchActions">
                         <button
-                          className="secondary"
+                          className="secondary rchArchiveButton"
                           onClick={() => setDetail(i)}
                         >
                           Apri
                         </button>
                         <button
-                          className="secondary"
+                          className="secondary rchArchiveButton"
                           disabled={busy || readOnly}
                           onClick={() => {
                             setReplace(i.id);
@@ -553,7 +554,7 @@ export function RchConsumptions({
                           Sostituisci
                         </button>
                         <button
-                          className="secondary"
+                          className="secondary rchArchiveButton"
                           disabled={busy || readOnly}
                           onClick={() =>
                             run(async () => {
@@ -589,7 +590,9 @@ export function RchConsumptions({
                           Ricalcola
                         </button>
                         <button
-                          className="ghost"
+                          className="secondary rchArchiveButton rchArchiveDelete"
+                          aria-label={`Elimina resoconto ${i.filename}`}
+                          title="Elimina resoconto"
                           disabled={busy || readOnly}
                           onClick={() =>
                             run(async () => {
@@ -605,7 +608,7 @@ export function RchConsumptions({
                             })
                           }
                         >
-                          Elimina
+                          <Trash2 size={20} aria-hidden="true" />
                         </button>
                       </div>
                     </td>
