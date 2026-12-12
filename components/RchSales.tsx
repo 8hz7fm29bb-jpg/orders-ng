@@ -13,34 +13,28 @@ const percent = (q: number, total: number) =>
     minimumFractionDigits: 1,
   });
 
-type Config = { settings: Settings; revision: number };
-export function RchSales({
-  imports,
-  readOnly,
-}: {
-  imports: RchImport[];
-  readOnly: boolean;
-}) {
-  const [config, setConfig] = useState<Config>();
+export function RchSales({ imports }: { imports: RchImport[] }) {
+  const [config, setConfig] = useState<Settings>();
   const [error, setError] = useState("");
   const [from, setFrom] = useState(""),
     [to, setTo] = useState("");
   const [skip, setSkip] = useState<string[]>([]);
   const [code, setCode] = useState(0);
-  const [editing, setEditing] = useState(false);
   useEffect(() => {
     let active = true;
-    supabase!
-      .from("rch_sales_config")
-      .select("settings,revision")
-      .eq("id", 1)
-      .single()
-      .then(({ data, error }) => {
-        if (!active) return;
-        if (error)
-          setError("Menu RCH non disponibile. Riapri Vendite per riprovare.");
-        else setConfig(data as Config);
-      });
+    const db = supabase!;
+    Promise.all([
+      db.from("rch_sales_links").select("links,rules,subtract").single(),
+      db.from("recipes").select("name,rch_product_code,standard_portions,recipe_ingredients(ingredient_id,quantity,unit:units(code))")
+        .eq("recipe_collection", "a_la_carte").eq("active", true).order("name"),
+    ]).then(([links, recipes]) => {
+      if (!active) return;
+      if (links.error || recipes.error) {
+        setError("Ricettario à la carte non disponibile. Riapri Vendite per riprovare.");
+        return;
+      }
+      setConfig({ ...links.data, dishes: recipes.data as unknown as Dish[] } as Settings);
+    });
     return () => {
       active = false;
     };
@@ -52,13 +46,14 @@ export function RchSales({
             .sort((a, b) => a.period_from.localeCompare(b.period_from))
             .map((report) => ({
               report,
-              ...estimate(report.rows, config.settings),
+              ...estimate(report.rows, config, report.mappings),
             }))
         : [],
     [imports, config],
   );
   if (!config) return <p role="status">{error || "Caricamento vendite…"}</p>;
-  const menu = config.settings.dishes
+  const menu = config.dishes
+    .map(d => ({name:d.name, code:d.rch_product_code ?? 0}))
     .filter((d) => d.code)
     .sort((a, b) => a.name.localeCompare(b.name, "it"));
   const dish = menu.find((d) => d.code === code);
@@ -120,17 +115,6 @@ export function RchSales({
       setError("Esportazione Excel non riuscita. Riprova.");
     }
   }
-  if (editing)
-    return (
-      <MenuEditor
-        config={config}
-        close={(next) => {
-          if (next) setConfig(next);
-          setEditing(false);
-          setCode(0);
-        }}
-      />
-    );
   return (
     <section className="panel rchControls salesRch">
       <div className="rchActions">
@@ -144,11 +128,6 @@ export function RchSales({
         >
           Tutto l’archivio
         </button>
-        {!readOnly && (
-          <button className="secondary" onClick={() => setEditing(true)}>
-            Menu ricettato RCH
-          </button>
-        )}
         <button
           className="primary"
           disabled={!selected.length || (!dish && !totals.length)}
@@ -158,6 +137,13 @@ export function RchSales({
         </button>
       </div>
       {error && <p role="alert">{error}</p>}
+      {menu.length < config.dishes.length && (
+        <details>
+          <summary>Ricette senza codice RCH · {config.dishes.length - menu.length}</summary>
+          <p>Per includerle nelle stime, inserisci il codice prodotto in Ricettario → À la carte.</p>
+          <ul>{config.dishes.filter(d => !d.rch_product_code).map(d => <li key={d.name}>{d.name}</li>)}</ul>
+        </details>
+      )}
       <div className="reportDates">
         <label>
           Dal
@@ -322,180 +308,6 @@ export function RchSales({
           )}
         </>
       )}
-    </section>
-  );
-}
-
-function MenuEditor({
-  config,
-  close,
-}: {
-  config: Config;
-  close: (c?: Config) => void;
-}) {
-  const dishes = config.settings.dishes;
-  const [index, setIndex] = useState(0);
-  const [draft, setDraft] = useState<Dish>(dishes[0]);
-  const [busy, setBusy] = useState(false),
-    [error, setError] = useState("");
-  const fixed = !!config.settings.rules[dishes[index]?.code];
-  async function save() {
-    if (
-      !draft.name.trim() ||
-      !Number.isSafeInteger(draft.code) ||
-      draft.code < 0 ||
-      !draft.ingredients.length ||
-      draft.ingredients.some(
-        (p) => !p.name.trim() || !Number.isFinite(p.dose) || p.dose <= 0,
-      )
-    )
-      return setError("Verifica nome, codice, ingredienti e dosi.");
-    if (
-      draft.code &&
-      dishes.some((d, i) => i !== index && d.code === draft.code)
-    )
-      return setError("Codice RCH già assegnato.");
-    const updated = [...dishes];
-    updated[index] = draft;
-    const next = {
-      settings: { ...config.settings, dishes: updated },
-      revision: config.revision + 1,
-    };
-    setBusy(true);
-    const result = await supabase!
-      .from("rch_sales_config")
-      .update(next)
-      .eq("id", 1)
-      .eq("revision", config.revision)
-      .select("revision")
-      .single();
-    setBusy(false);
-    if (result.error)
-      setError(
-        "Salvataggio non riuscito. Riapri Vendite per controllare eventuali modifiche concorrenti.",
-      );
-    else close(next);
-  }
-  return (
-    <section className="panel rchControls salesRch">
-      <h3>Menu ricettato RCH</h3>
-      <p>
-        Le dosi di Converter valgono per tutti i periodi. Le modifiche
-        ricalcolano le stime e lasciano invariato il ricettario di Orders. I
-        codici con regole dedicate sono fissi.
-      </p>
-      <select
-        aria-label="Ricetta"
-        value={index}
-        onChange={(e) => {
-          const i = Number(e.target.value);
-          setIndex(i);
-          setError("");
-          setDraft(
-            dishes[i] ?? { code: 0, name: "", category: "", ingredients: [] },
-          );
-        }}
-      >
-        {dishes.map((d, i) => (
-          <option key={i} value={i}>
-            {d.name} · {d.code || "senza codice"}
-          </option>
-        ))}
-        <option value={dishes.length}>+ Nuovo piatto</option>
-      </select>
-      <label>
-        Piatto
-        <input
-          value={draft.name}
-          onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-        />
-      </label>
-      <label>
-        Categoria
-        <input
-          value={draft.category}
-          onChange={(e) => setDraft({ ...draft, category: e.target.value })}
-        />
-      </label>
-      <label>
-        Codice RCH
-        <input
-          type="number"
-          disabled={fixed}
-          min="1"
-          value={draft.code || ""}
-          onChange={(e) => setDraft({ ...draft, code: Number(e.target.value) })}
-        />
-      </label>
-      {draft.ingredients.map((p, i) => {
-        const change = (patch: Partial<typeof p>) =>
-          setDraft({
-            ...draft,
-            ingredients: draft.ingredients.map((x, j) =>
-              j === i ? { ...x, ...patch } : x,
-            ),
-          });
-        return (
-          <div key={i} className="rchActions">
-            <input
-              aria-label="Ingrediente"
-              placeholder="Ingrediente"
-              value={p.name}
-              onChange={(e) => change({ name: e.target.value })}
-            />
-            <input
-              aria-label="Dose per porzione"
-              type="number"
-              step="any"
-              value={p.dose || ""}
-              onChange={(e) => change({ dose: Number(e.target.value) })}
-            />
-            <select
-              aria-label="Unità"
-              value={p.unit}
-              onChange={(e) => change({ unit: e.target.value })}
-            >
-              {["gr", "kg", "pz"].map((u) => (
-                <option key={u}>{u}</option>
-              ))}
-            </select>
-            <button
-              className="secondary"
-              onClick={() =>
-                setDraft({
-                  ...draft,
-                  ingredients: draft.ingredients.filter((_, j) => i !== j),
-                })
-              }
-            >
-              Rimuovi
-            </button>
-          </div>
-        );
-      })}
-      {error && <p role="alert">{error}</p>}
-      <div className="rchActions">
-        <button
-          className="secondary"
-          onClick={() =>
-            setDraft({
-              ...draft,
-              ingredients: [
-                ...draft.ingredients,
-                { name: "", dose: 1, unit: "gr" },
-              ],
-            })
-          }
-        >
-          Aggiungi ingrediente
-        </button>
-        <button className="secondary" disabled={busy} onClick={() => close()}>
-          Annulla
-        </button>
-        <button className="primary" disabled={busy} onClick={save}>
-          Salva e ricalcola
-        </button>
-      </div>
     </section>
   );
 }

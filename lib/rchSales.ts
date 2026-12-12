@@ -1,14 +1,18 @@
-import type { RchRow } from "./rch";
+import type { RchRow, RchMapping } from "./rch";
 
 export type Dish = {
-  code: number;
+  rch_product_code: number | null;
   name: string;
-  category: string;
-  ingredients: { name: string; dose: number; unit: string }[];
+  standard_portions: number;
+  recipe_ingredients: {
+    ingredient_id: string;
+    quantity: number;
+    unit: { code: string } | null;
+  }[];
 };
 export type Settings = {
   dishes: Dish[];
-  rules: Record<number, [number, number][]>;
+  rules: Record<number, number[]>;
   subtract: Record<number, number[]>;
   links: Record<number, { name: string; unit: number; codes: number[] }>;
 };
@@ -19,11 +23,6 @@ export type Sale = {
   note: string;
 };
 
-const aliases: Record<number, string> = {
-  412: "reale di manzo",
-  424: "verdure da ripassare gelo",
-  280: "preparato catalana carte d or",
-};
 const norm = (s: string) =>
   s
     .toLowerCase()
@@ -32,10 +31,12 @@ const norm = (s: string) =>
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 
-export function estimate(rows: RchRow[], settings: Settings) {
-  const dishes = new Map(
-    settings.dishes.filter((d) => d.code).map((d) => [d.code, d]),
-  );
+export function estimate(rows: RchRow[], settings: Settings, mappings: Pick<RchMapping,"rch_id"|"ingredient_id">[]) {
+  const dishes = new Map<number,Dish>();
+  for (const dish of settings.dishes) {
+    if (dish.rch_product_code) dishes.set(dish.rch_product_code, dish);
+  }
+  const ingredientIds = new Map(mappings.map(m => [m.rch_id, m.ingredient_id]));
   const sales = new Map<number, Sale>();
   const missing: string[] = [];
   const items = rows.map((row) => {
@@ -63,33 +64,22 @@ export function estimate(rows: RchRow[], settings: Settings) {
     }
     const linked = items.filter((i) => i.codes.includes(code));
     if (!linked.length) continue;
-    const markers =
-      settings.rules[code] ??
-      linked
-        .filter(
-          (i) =>
-            i.codes.length === 1 &&
-            dish.ingredients.some((p) => norm(p.name) === norm(i.name)),
-        )
-        .map((i) => [i.rch_id, 0]);
+    const markers = settings.rules[code] ??
+      linked.filter(i => i.codes.length === 1).map(i => i.rch_id);
     const options: { value: number; note: string }[] = [];
-    for (const [id, fallback] of markers) {
+    for (const id of markers) {
       const item = ids.get(id);
-      if (!item?.codes.includes(code)) continue;
-      const part = dish.ingredients.find(
-        (p) => norm(p.name) === norm(item.name) || norm(p.name) === aliases[id],
-      );
-      let dose = fallback;
-      if (part) {
-        const unit = norm(part.unit);
-        if (item.unit_code === 1 && unit === "kg") dose = part.dose * 1000;
-        else if (
-          (item.unit_code === 1 && ["g", "gr"].includes(unit)) ||
-          (item.unit_code === 4 && unit === "pz")
-        )
-          dose = part.dose;
-        else continue;
-      }
+      const ingredientId = ingredientIds.get(id);
+      if (!item?.codes.includes(code) || !ingredientId || !(dish.standard_portions > 0)) continue;
+      const parts = dish.recipe_ingredients.filter(p => p.ingredient_id === ingredientId);
+      const dose = parts.reduce((sum, p) => {
+        const unit = norm(p.unit?.code ?? "");
+        const q = Number(p.quantity) / dish.standard_portions;
+        if (item.unit_code === 1 && unit === "kg") return sum + q * 1000;
+        if ((item.unit_code === 1 && ["g","gr"].includes(unit)) ||
+            (item.unit_code === 4 && unit === "pz")) return sum + q;
+        return NaN;
+      }, 0);
       if (dose > 0)
         options.push({
           value: -item.quantity / dose,

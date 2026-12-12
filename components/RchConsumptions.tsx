@@ -330,7 +330,7 @@ export function RchConsumptions({
         </div>
       </div>
       }
-      {tab === "sales" && <RchSales imports={imports} readOnly={readOnly} />}
+      {tab === "sales" && <RchSales imports={imports} />}
       {message && tab !== "import" && (
         <div className={failed ? "errorBox" : "authInfoBox"} role={failed ? "alert" : "status"}>
           {message}

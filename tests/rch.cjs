@@ -114,7 +114,9 @@ const salesModule = {exports:{}};
 vm.runInNewContext(ts.transpileModule(fs.readFileSync("lib/rchSales.ts", "utf8"), {
   compilerOptions: {module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}
 }).outputText, salesModule);
-const {estimate,ranking} = salesModule.exports;
+const {ranking} = salesModule.exports;
+const estimate = (rows, config) => salesModule.exports.estimate(rows,config,rows.map(r=>({rch_id:r.rch_id,ingredient_id:String(r.rch_id)})));
+const line = (id,quantity,code)=>({ingredient_id:String(id),quantity,unit:{code}});
 const sample = [
   ["id","nome","unita","quantità","prodotto"],
   [1,"Base",4,-11,8], [1,"Base",4,-11,5], [1,"Base",4,-11,5],
@@ -124,10 +126,10 @@ const stock = parseStock(sample);
 assert.deepEqual([...stock[0].product_codes],[8,5]);
 const settings = {
   dishes:[
-    {code:8,name:"Classica",ingredients:[]},
-    {code:5,name:"Variante",ingredients:[{name:"Ripieno",unit:"kg",dose:0.1}]}
+    {rch_product_code:8,name:"Classica",standard_portions:1,recipe_ingredients:[line(1,1,"pz")]},
+    {rch_product_code:5,name:"Variante",standard_portions:2,recipe_ingredients:[line(2,0.2,"kg"),line(3,30,"g")]}
   ],
-  rules:{8:[[1,1]],5:[[2,1],[3,15]]},subtract:{8:[5]},
+  rules:{8:[1],5:[2,3]},subtract:{8:[5]},
   links:Object.fromEntries(stock.map(r=>[r.rch_id,{name:r.name,unit:r.unit_code,codes:r.product_codes}]))
 };
 const current=estimate(stock,settings);
@@ -157,3 +159,6 @@ assert.equal(salesPerHundred(0, 100), "0/100");
 assert.equal(salesPerHundred(1, 0), "—");
 assert.equal(salesPerHundred(1, null), "—");
 assert.equal(salesPerHundred(undefined, 20), "—");
+
+assert.equal(salesModule.exports.estimate(stock,settings,[]).sales.size,0);
+assert.equal(estimate(stock,{...settings,dishes:[{...settings.dishes[0],recipe_ingredients:[]},settings.dishes[1]]}).sales.has(8),false);
