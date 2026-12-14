@@ -14,7 +14,16 @@ const percent = (q: number, total: number) =>
     minimumFractionDigits: 1,
   });
 
-export function RchSales({ imports }: { imports: RchImport[] }) {
+import { composedCost } from "@/lib/preparations";
+import type { Recipe } from "@/lib/dishStock";
+
+type MenuRecipe = Recipe & { manual_sale_price?: number | null };
+const euros = new Intl.NumberFormat("it-IT", {style:"currency",currency:"EUR"});
+function money(n: number | null) {
+  return n == null ? "—" : <span style={{whiteSpace:"nowrap",color:n<0?"#ba2020":undefined}}>{euros.format(n)}</span>;
+}
+export function RchSales({ imports, recipes = [] }: { imports: RchImport[]; recipes?: MenuRecipe[] }) {
+  const [sortMargin,setSortMargin] = useState(0);
   const [config, setConfig] = useState<Settings>();
   const [error, setError] = useState("");
   const [from, setFrom] = useState(""),
@@ -87,6 +96,32 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
   const weights=selected.flatMap(({report})=>(report.dish_snapshot?.dishes??[])
     .filter(d=>soldKg(d)>0&&!d.excluded&&(!code||d.code===code))
     .map(d=>({code:d.code,name:d.recipe,period:period(report),kg:soldKg(d)})))
+  const carte = recipes.filter(r=>r.active && r.recipe_collection==="a_la_carte");
+  const byId = new Map(carte.map(r=>[r.id,r]));
+  function margin(report:RchImport, product:number, quantity?:number) {
+    const snapshot = report.dish_snapshot;
+    const id = snapshot?.dishes.find(d=>d.code===product && !d.excluded && !d.weighted)?.recipeId;
+    const recipe = id ? byId.get(id) : carte.find(r=>r.rch_product_code===product);
+    const price = Number(recipe?.manual_sale_price);
+    if(!recipe || !(price>0) || quantity==null ||
+      (!recipe.recipe_ingredients?.length && !recipe.recipe_preparations?.length)) return null;
+    const unit = price - composedCost(recipe)/Math.max(1,Number(recipe.standard_portions||1));
+    return Number.isFinite(unit) ? {unit,value:unit*quantity} : null;
+  }
+  const rows = totals.map(t=>{
+    const parts = selected.flatMap(({report,sales})=>{
+      const qty=sales.get(t.code)?.quantity;
+      return qty ? [margin(report,t.code,qty)] : [];
+    });
+    const known=parts.filter(m=>m!==null);
+    const unit=known.length===parts.length && known.every(m=>m.unit===known[0].unit) ? known[0]?.unit??null : null;
+    const value=known.length ? known.reduce((n,m)=>n+m.value,0) : null;
+    return {...t,unit,value,incomplete:known.length!==parts.length};
+  });
+  const visible=rows.filter(t=>!dish || t.code===code);
+  const sum=visible.some(t=>t.value!=null) ? visible.reduce((n,t)=>n+(t.value??0),0) : null;
+  const partial=visible.some(t=>t.incomplete) || weights.length>0;
+  if(sortMargin) rows.sort((a,b)=>a.value==null ? (b.value==null?0:1) : b.value==null?-1:sortMargin*(a.value-b.value));
   const issues = selected.filter((s) => s.missing.length);
   async function download() {
     try {
@@ -243,6 +278,8 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
             <dt>Coperti à la carte</dt>
             <dd>{missingCovers ? "—" : covers.toLocaleString("it-IT")}</dd>
           </dl>
+          <p><strong>Margine {partial?"parziale":"complessivo"} del periodo · {money(sum)}</strong></p>
+          <p>Stima ai prezzi e costi attuali del ricettario à la carte.{partial && " Sono escluse le vendite a peso e le porzioni senza margine calcolabile. L’asterisco indica un importo parziale."}</p>
           <p>Porzioni da stock per i file piatti, stimate per i file ingredienti.</p>
           {weights.length>0&&<div className="responsiveTable"><h3>Vendite a peso</h3>
             <table><thead><tr><th>Piatto</th><th>Periodo</th><th>Peso</th></tr></thead>
@@ -278,6 +315,8 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
                   <th>Porzioni</th>
                   {!dish && <th>Quota</th>}
                   <th className="salesRatio" title="Porzioni ogni 100 coperti à la carte">Vendite/coperti</th>
+                  <th>Margine unitario</th>
+                  <th aria-sort={dish||!sortMargin?"none":sortMargin<0?"descending":"ascending"}>{dish?"Margine periodo":<button className="secondary" onClick={()=>setSortMargin(sortMargin<0?1:-1)}>Margine periodo {sortMargin<0?"↓":sortMargin>0?"↑":"↕"}</button>}</th>
                   {dish && <th>Nota sul calcolo</th>}
                 </tr>
               </thead>
@@ -289,10 +328,12 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
                         <td>{period(report)}</td>
                         <td>{row?.quantity ?? "—"}</td>
                         <td className="salesRatio">{salesPerHundred(row?.quantity, report.carte_covers)}</td>
+                        <td>{money(margin(report,code,row?.quantity)?.unit??null)}</td>
+                        <td><strong>{money(margin(report,code,row?.quantity)?.value??null)}</strong></td>
                         <td>{row?.note ?? "Stima non disponibile"}</td>
                       </tr>
                     ))
-                  : totals.map((t) => (
+                  : rows.map((t) => (
                       <tr key={t.code}>
                         <td>{t.code}</td>
                         <td>
@@ -306,6 +347,8 @@ export function RchSales({ imports }: { imports: RchImport[] }) {
                         <td>{t.quantity}</td>
                         <td>{percent(t.quantity, total)}</td>
                         <td className="salesRatio">{salesPerHundred(t.quantity, missingCovers ? null : covers)}</td>
+                        <td>{money(t.unit)}</td>
+                        <td><strong>{money(t.value)}{t.incomplete && t.value!=null && "*"}</strong></td>
                       </tr>
                     ))}
               </tbody>

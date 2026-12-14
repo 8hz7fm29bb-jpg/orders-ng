@@ -341,7 +341,7 @@ export function RchConsumptions({
       {(tab==="dishes"||tab==="dishLinks")&&<DishStock key={replace||tab} recipes={recipes} archive={imports} onlyLinks={associationsOnly} locked={readOnly||mappingReadOnly} replace={imports.find(i=>i.id===replace)} cancel={()=>{setReplace("");setTab("archive")}} onSaved={r=>{
         setImports(old=>[r,...old.filter(i=>i.id!==r.id)]);setReplace("");setDetail(null);setTab("archive");setFailed(false);setMessage("Resoconto salvato.")
       }}/>}
-      {tab === "sales" && <RchSales imports={imports} />}
+      {tab === "sales" && <RchSales imports={imports} recipes={recipes} />}
       {message && tab !== "import" && (
         <div className={failed ? "errorBox" : "authInfoBox"} role={failed ? "alert" : "status"}>
           {message}
