@@ -21,11 +21,13 @@ export type Link = {
   recipe_id: string | null;
   excluded: boolean;
   automatic: boolean;
+  stock_only?: boolean;
 };
 type Need = { id: string; name: string; unit: string; quantity: number };
 export type Snapshot = {
   dishes: (Stock & {
     recipe: string;
+    stockOnly?: boolean;
     recipeId: string | null;
     excluded: boolean;
     portion: Need[];
@@ -138,6 +140,7 @@ export function resolve(
     recipe_id: null,
     excluded: false,
     automatic: false,
+    stock_only: false,
   };
   if (saved && normalizeName(name) !== normalizeName(saved.name)) return blank;
   if (saved && !saved.automatic) return { ...saved, name };
@@ -222,11 +225,21 @@ export function preview(rows: Stock[], links: Link[], recipes: Recipe[]) {
     incomplete = 0;
   const dishes = rows.map((row) => {
     const link = links.find((l) => l.code === row.code);
-    const recipe = catalog.get(link?.recipe_id ?? "");
+    const stockOnly = !!link?.stock_only && !link.excluded;
+    const recipe = stockOnly ? undefined : catalog.get(link?.recipe_id ?? "");
     const excluded = !!link?.excluded;
     let ingredients: Need[] = [];
     if (row.stock < 0 && !excluded) {
-      if (!recipe?.active || recipe.recipe_collection !== "a_la_carte") {
+      if (stockOnly) {
+        const unit = row.weighted ? "kg" : "pz";
+        const quantity = row.weighted ? soldKg(row) : -row.stock;
+        if (quantity > 0) {
+          add(totals, { id: `rch-stock:${row.code}:${unit}`, name: row.name, unit, quantity });
+        } else {
+          incomplete++;
+          errors.set(row.code, "Indica l’unità del peso RCH.");
+        }
+      } else if (!recipe?.active || recipe.recipe_collection !== "a_la_carte") {
         pending++;
         errors.set(row.code, "Da associare");
       } else
@@ -251,7 +264,8 @@ export function preview(rows: Stock[], links: Link[], recipes: Recipe[]) {
     }
     return {
       ...row,
-      recipe: recipe?.name ?? "",
+      stockOnly,
+      recipe: stockOnly ? row.name : recipe?.name ?? "",
       recipeId: recipe?.id ?? null,
       excluded,
       portion: ingredients,
@@ -277,7 +291,7 @@ export function directSales(snapshot: Snapshot) {
         code: d.code,
         name: d.recipe,
         quantity: -d.stock,
-        note: "Porzioni da stock RCH",
+        note: d.stockOnly ? "Prodotto a Stock · pezzi" : "Porzioni da stock RCH",
       });
   return { sales, missing: [] as string[], legacy: false };
 }

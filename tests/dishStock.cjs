@@ -143,3 +143,18 @@ for (const [stock,weightUnit] of [["−0,250","kg"],[-2.5,"hg"],[-250,"g"]]) {
 assert.throws(()=>parseDishes([header,[1,"Test",null,-1,0,1]]))
 assert.throws(()=>parseDishes([header,[1,"Test",4,-1.5,0,1]]))
 console.log("PASS: prodotti a peso, decimali, dosi e separazione dalle porzioni")
+
+{
+  const item = {code:176,name:"Bevanda",stock:-3};
+  const link = {...resolve(item,[]),automatic:false,stock_only:true};
+  const result = preview([item],[resolve(item,[],link)],[]);
+  assert.equal(result.errors.size,0);
+  assert.equal(result.snapshot.totals[0].quantity,3);
+  assert.equal(result.snapshot.totals[0].unit,"pz");
+  assert.equal(directSales(result.snapshot).sales.get(176).quantity,3);
+  assert.equal(resolve({...item,name:"Altro"},[],link).stock_only,false);
+  const kg = preview([{...item,weighted:true,weightUnit:"kg",stock:-0.25}],[link],[]);
+  assert.equal(kg.snapshot.totals[0].quantity,0.25);
+  assert.equal(directSales(kg.snapshot).sales.size,0);
+  assert.equal(preview([item],[{...link,stock_only:false,excluded:true}],[]).snapshot.totals.length,0);
+}

@@ -100,6 +100,7 @@ export function RchSales({ imports, recipes = [] }: { imports: RchImport[]; reci
   const byId = new Map(carte.map(r=>[r.id,r]));
   function margin(report:RchImport, product:number, quantity?:number) {
     const snapshot = report.dish_snapshot;
+    if (snapshot?.dishes.some(d=>d.code===product && d.stockOnly)) return null;
     const id = snapshot?.dishes.find(d=>d.code===product && !d.excluded && !d.weighted)?.recipeId;
     const recipe = id ? byId.get(id) : carte.find(r=>r.rch_product_code===product);
     const price = Number(recipe?.manual_sale_price);
@@ -136,12 +137,12 @@ export function RchSales({ imports, recipes = [] }: { imports: RchImport[]; reci
         : totals.map((t) => [String(t.code), t.name, t.quantity, t.note]);
       const sheet = X.utils.aoa_to_sheet([
         ["Officina22 · " + (dish?.name ?? "Vendite per piatto")],
-        [null, "Totale porzioni", total],
+        [null, "Totale unità vendute", total],
         [selected.map((s) => period(s.report)).join(" · ")],
         [
           "Codice RCH",
           dish ? "Periodo" : "Piatto",
-          "Porzioni",
+          "Unità vendute",
           "Nota sul calcolo",
         ],
         ...lines,
@@ -273,14 +274,14 @@ export function RchSales({ imports, recipes = [] }: { imports: RchImport[]; reci
       ) : (
         <>
           <dl className="salesSummary">
-            <dt>Porzioni</dt>
+            <dt>Unità vendute</dt>
             <dd>{total.toLocaleString("it-IT")}</dd>
             <dt>Coperti à la carte</dt>
             <dd>{missingCovers ? "—" : covers.toLocaleString("it-IT")}</dd>
           </dl>
           <p><strong>Margine {partial?"parziale":"complessivo"} del periodo · {money(sum)}</strong></p>
-          <p>Stima ai prezzi e costi attuali del ricettario à la carte.{partial && " Sono escluse le vendite a peso e le porzioni senza margine calcolabile. L’asterisco indica un importo parziale."}</p>
-          <p>Porzioni da stock per i file piatti, stimate per i file ingredienti.</p>
+          <p>Stima ai prezzi e costi attuali del ricettario à la carte.{partial && " Sono escluse le vendite a peso e le unità senza margine calcolabile. L’asterisco indica un importo parziale."}</p>
+          <p>Le unità vendute includono porzioni e prodotti a Stock in pezzi. I pesi sono separati.</p>
           {weights.length>0&&<div className="responsiveTable"><h3>Vendite a peso</h3>
             <table><thead><tr><th>Piatto</th><th>Periodo</th><th>Peso</th></tr></thead>
             <tbody>{weights.map(w=><tr key={w.period+w.code}><td>{w.name}</td><td>{w.period}</td><td>{w.kg.toLocaleString("it-IT",{maximumFractionDigits:6})} kg</td></tr>)}</tbody></table>
@@ -312,9 +313,9 @@ export function RchSales({ imports, recipes = [] }: { imports: RchImport[]; reci
                 <tr>
                   <th>Codice RCH</th>
                   <th>{dish ? "Periodo" : "Piatto"}</th>
-                  <th>Porzioni</th>
+                  <th>Unità vendute</th>
                   {!dish && <th>Quota</th>}
-                  <th className="salesRatio" title="Porzioni ogni 100 coperti à la carte">Vendite/coperti</th>
+                  <th className="salesRatio" title="Unità vendute ogni 100 coperti à la carte">Vendite/coperti</th>
                   <th>Margine unitario</th>
                   <th aria-sort={dish||!sortMargin?"none":sortMargin<0?"descending":"ascending"}>{dish?"Margine periodo":<button className="secondary" onClick={()=>setSortMargin(sortMargin<0?1:-1)}>Margine periodo {sortMargin<0?"↓":sortMargin>0?"↑":"↕"}</button>}</th>
                   {dish && <th>Nota sul calcolo</th>}

@@ -47,7 +47,7 @@ export function Needs({
                 </td>
                 <td>{d.stock} {d.weighted ? d.weightUnit || "a peso" : "pz"}</td>
                 <td>
-                  {d.excluded ? "Escluso" : d.recipe}
+                  {d.excluded ? "Escluso" : d.stockOnly ? "Prodotto a Stock" : d.recipe}
                   <br />
                   {d.portion.map((n) => n.name + " " + amount(n)).join(" · ")}
                 </td>
@@ -104,23 +104,25 @@ function Picker({
       <select
         disabled={disabled}
         aria-label={"Associazione " + link.name}
-        value={link.excluded ? "exclude" : (link.recipe_id ?? "")}
+        value={link.stock_only ? "stock" : link.excluded ? "exclude" : (link.recipe_id ?? "")}
         onChange={(e) => {
           const v = e.target.value;
           setQuery("");
           save(
             v === "auto"
-              ? { ...link, automatic: true, excluded: false, recipe_id: null }
+              ? { ...link, stock_only: false, automatic: true, excluded: false, recipe_id: null }
               : {
                   ...link,
                   automatic: false,
+                  stock_only: v === "stock",
                   excluded: v === "exclude",
-                  recipe_id: v === "exclude" ? null : v || null,
+                  recipe_id: v === "stock" || v === "exclude" ? null : v || null,
                 },
           );
         }}
       >
         <option value="">Da associare</option>
+        <option value="stock">Aggiungi prodotto a Stock</option>
         <option value="exclude">Escluso</option>
         <option value="auto">Usa codice RCH</option>
         {menu
@@ -136,7 +138,8 @@ function Picker({
           ))}
       </select>
       {link.automatic && link.recipe_id && <small>Associato per codice</small>}
-      {!link.excluded && !link.recipe_id && (
+      {link.stock_only && <small>Prodotto a Stock · conteggiato senza ricetta</small>}
+      {!link.stock_only && !link.excluded && !link.recipe_id && (
         <small>
           {menu.filter((r) => r.rch_product_code === link.code).length > 1
             ? "Codice ambiguo"
@@ -144,7 +147,7 @@ function Picker({
               ? "Nome ambiguo"
               : suggestions.length === 1
                 ? "Suggerimento · " + suggestions[0].name
-                : "Seleziona una ricetta o escludi"}
+                : "Scegli una ricetta, Stock o Escluso"}
         </small>
       )}
     </>
@@ -362,11 +365,11 @@ export function DishStock({
             <>
               <p>
                 {filename} · {sold.length} piatti venduti su {rows.length} ·{" "}
-                {sold.filter(d=>!d.weighted).reduce((a,d)=>a-d.stock,0)} porzioni
+                {sold.filter(d=>!d.weighted && !d.excluded).reduce((a,d)=>a-d.stock,0)} unità vendute
                 {sold.some(d=>d.weighted)&&<> · {sold.filter(d=>d.weighted).length} prodotti a peso</>}
               </p>
               <p>
-                {sold.filter((d) => d.recipeId && !d.excluded).length} associati
+                {sold.filter((d) => (d.recipeId || d.stockOnly) && !d.excluded).length} associati
                 · {pending} da associare ·{" "}
                 {sold.filter((d) => d.excluded).length} esclusi · {incomplete}{" "}
                 ricette incomplete · {snapshot.totals.length} ingredienti
