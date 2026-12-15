@@ -33,6 +33,20 @@ export type Snapshot = {
   totals: Need[];
 };
 
+// Numbers decimal cells can be a few floating-point steps off an integer.
+function cellText(value: unknown) {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    const whole = Math.round(value);
+    if (whole !== 0 && Math.abs(value - whole) <= 4 * Number.EPSILON * Math.abs(value))
+      return String(whole);
+  }
+  return String(value ?? "").replace(/[\u200B\u200E\u200F\uFEFF]/g, "").trim();
+}
+
+function integerText(value: unknown) {
+  return cellText(value).replace(/^(\d+)[.,]0{1,2}$/, "$1");
+}
+
 export function parseDishes(rows: unknown[][]) {
   const result: Stock[] = [];
   let cols: number[] = [];
@@ -59,13 +73,15 @@ export function parseDishes(rows: unknown[][]) {
   const ids = new Set<string>();
   for (const [i, row] of rows.slice(h + 1).entries()) {
     if (!row.some((x) => String(x ?? "").trim())) continue;
-    const [c, name, s] = cols.map((k) => String(row[k] ?? "").trim());
+    const c = integerText(row[cols[0]]);
+    const name = cellText(row[cols[1]]);
+    const s = cellText(row[cols[2]]).replace(/^([−–-])\s*/, "-");
     const code = Number(c),
       stock = Number(s.replace("−", "-").replace(",", "."));
-    const unitValue = String(row[unit] ?? "").trim();
+    const unitValue = integerText(row[unit]);
     const weighted = unitValue === "0";
     if (native) {
-      const id = String(row[headers.indexOf("id")] ?? "").trim();
+      const id = integerText(row[headers.indexOf("id")]);
       if (!/^\d+$/.test(id) || ids.has(id))
         throw Error(
           "ID stock mancante o ripetuto alla riga " +
@@ -80,17 +96,12 @@ export function parseDishes(rows: unknown[][]) {
           name +
             " · unità non riconosciuta. Usa 0 per il peso o 4 per i pezzi.",
         );
-    if (
-      !/^\d+$/.test(c) ||
-      !Number.isSafeInteger(code) ||
-      code <= 0 ||
-      !name ||
-      !s ||
-      (weighted ? !Number.isFinite(stock) : !Number.isSafeInteger(stock))
-    )
-      throw Error(
-        "Verifica codice, nome e quantità alla riga " + (h + i + 2),
-      );
+    const line = h + i + 2;
+    if (!/^\d+$/.test(c) || !Number.isSafeInteger(code) || code <= 0)
+      throw Error(`Riga ${line} · codice RCH non valido: ${c || "mancante"} (${name}).`);
+    if (!name) throw Error(`Riga ${line} · nome mancante per il codice RCH ${code}.`);
+    if (!s || (weighted ? !Number.isFinite(stock) : !Number.isSafeInteger(stock)))
+      throw Error(`Riga ${line} · ${name}: quantità non valida «${s || "mancante"}». Inserisci ${weighted ? "il peso in kg" : "un numero intero di pezzi"}.`);
     if (result.some((d) => d.code === code))
       throw Error("Codice RCH duplicato nel file: " + code);
     result.push(weighted ? {code,name,stock,weighted:true,weightUnit:"kg"} : {code,name,stock});
